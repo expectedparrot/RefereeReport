@@ -68,6 +68,21 @@ class EDSLWebAuth:
         if not session:
             return {'status': 'not_found', 'message': 'Auth session not found'}
         
+        # If already completed, return the completion status
+        if session.get('status') == 'completed':
+            return {
+                'status': 'completed',
+                'message': 'Successfully authenticated with Expected Parrot',
+                'api_key': session.get('api_key')
+            }
+        
+        # If already timed out or cancelled, return that status
+        if session.get('status') in ['timeout', 'cancelled', 'error']:
+            return {
+                'status': session['status'],
+                'message': session.get('message', f"Authentication {session['status']}")
+            }
+        
         try:
             # Use EDSL's Coop class to check for API key
             # This mirrors the internal _get_api_key method
@@ -84,7 +99,7 @@ class EDSLWebAuth:
                 # Set environment variable for immediate use
                 os.environ['EXPECTED_PARROT_API_KEY'] = api_key
                 
-                # Update session
+                # Update session with persistent completion status
                 session['status'] = 'completed'
                 session['api_key'] = api_key
                 session['completed_at'] = time.time()
@@ -100,6 +115,7 @@ class EDSLWebAuth:
                 # Check for timeout (10 minutes like EDSL default)
                 if time.time() - session['created_at'] > 600:
                     session['status'] = 'timeout'
+                    session['message'] = 'Authentication session timed out. Please try again.'
                     return {
                         'status': 'timeout',
                         'message': 'Authentication session timed out. Please try again.'
@@ -112,6 +128,8 @@ class EDSLWebAuth:
                 
         except Exception as e:
             logger.error(f"Error checking auth status for session {session_id}: {e}")
+            session['status'] = 'error'
+            session['message'] = f'Error checking authentication status: {str(e)}'
             return {
                 'status': 'error',
                 'message': f'Error checking authentication status: {str(e)}'
