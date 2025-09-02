@@ -75,4 +75,3 @@ export const reviewAPI = {
     return api.get('/reviews')
   }
 }
-}
