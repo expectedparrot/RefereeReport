@@ -14,7 +14,7 @@ from datetime import datetime
 
 # Local imports
 from edsl_service import EDSLService
-from edsl_login_service import edsl_login_service
+from simple_edsl_login import simple_edsl_login
 
 # Configure logging
 logging.basicConfig(level=logging.DEBUG)
@@ -72,116 +72,80 @@ def get_authenticated_session(session_id: str = None):
 async def root():
     return {"message": "Academic Review Simulator API", "version": "2.0.0"}
 
-@app.get("/api/auth/start-edsl-login")
-async def start_edsl_login():
-    """Start EDSL login flow and return login URL"""
+@app.get("/api/auth/create-edsl-session")
+async def create_edsl_session():
+    """Create EDSL login session with instructions"""
     
     try:
-        session_id = str(uuid.uuid4())
-        
-        # Start EDSL login flow
-        login_info = edsl_login_service.start_login_flow(session_id)
+        login_info = simple_edsl_login.create_login_session()
         
         return {
-            "session_id": session_id,
+            "session_id": login_info['session_id'],
             "login_url": login_info['login_url'],
-            "token": login_info['token'],
-            "message": login_info['message']
+            "instructions": login_info['instructions'],
+            "message": "Follow the instructions to get your Expected Parrot API key"
         }
         
     except Exception as e:
-        logger.error(f"Failed to start EDSL login: {str(e)}")
+        logger.error(f"Failed to create EDSL session: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to start EDSL login: {str(e)}"
+            detail=f"Failed to create EDSL session: {str(e)}"
         )
 
-@app.get("/api/auth/check-edsl-login/{login_session_id}")
-async def check_edsl_login(login_session_id: str):
-    """Check EDSL login status"""
+@app.post("/api/auth/verify-edsl-key")
+async def verify_edsl_key(
+    session_id: str = Form(...),
+    api_key: str = Form(...),
+    response: Response = None
+):
+    """Verify EDSL API key and create authenticated session"""
     
     try:
-        status = edsl_login_service.check_login_status(login_session_id)
+        # Verify the API key
+        result = simple_edsl_login.verify_api_key(session_id, api_key)
         
-        if status['status'] == 'completed':
-            # Create authenticated session
-            session_id = str(uuid.uuid4())
-            edsl_service = EDSLService(status['api_key'])
+        if result['success']:
+            # Create authenticated app session
+            app_session_id = str(uuid.uuid4())
+            edsl_service = EDSLService(api_key)
             
-            sessions[session_id] = {
+            sessions[app_session_id] = {
                 'authenticated': True,
-                'api_key': status['api_key'],
+                'api_key': api_key,
                 'edsl_service': edsl_service,
                 'reviews': {}
             }
             
-            logger.info(f"User authenticated via EDSL login, session: {session_id}")
+            logger.info(f"User authenticated with EDSL API key, session: {app_session_id}")
             
             # Return response with session cookie
             json_response = JSONResponse({
                 "success": True,
-                "status": "completed",
                 "message": "Successfully authenticated with Expected Parrot",
-                "session_id": session_id
+                "session_id": app_session_id
             })
-            
+            json_response.set_cookie(
+                key="session_id", 
+                value=app_session_id, 
+                httponly=True,
+                secure=False,  # Set to True in production with HTTPS
+                samesite="lax"
+            )
             return json_response
-        
-        return status
-        
-    except Exception as e:
-        logger.error(f"Error checking EDSL login: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error checking login status: {str(e)}"
-        )
-
-@app.post("/api/auth/complete-edsl-login")
-async def complete_edsl_login(login_session_id: str = Form(...), response: Response = None):
-    """Complete EDSL login and create session"""
-    
-    try:
-        status = edsl_login_service.check_login_status(login_session_id)
-        
-        if status['status'] != 'completed':
+        else:
             raise HTTPException(
                 status_code=400,
-                detail="Login not completed yet or failed"
+                detail=result['error']
             )
         
-        # Create authenticated session
-        session_id = str(uuid.uuid4())
-        edsl_service = EDSLService(status['api_key'])
-        
-        sessions[session_id] = {
-            'authenticated': True,
-            'api_key': status['api_key'],
-            'edsl_service': edsl_service,
-            'reviews': {}
-        }
-        
-        logger.info(f"User authenticated via EDSL login, session: {session_id}")
-        
-        # Return response with session cookie
-        json_response = JSONResponse({
-            "success": True,
-            "message": "Successfully authenticated with Expected Parrot",
-            "session_id": session_id
-        })
-        json_response.set_cookie(
-            key="session_id", 
-            value=session_id, 
-            httponly=True,
-            secure=False,  # Set to True in production with HTTPS
-            samesite="lax"
-        )
-        return json_response
-        
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"EDSL login completion failed: {str(e)}")
+        logger.error(f"EDSL API key verification failed: {str(e)}")
         raise HTTPException(
             status_code=400,
-            detail=f"EDSL login failed: {str(e)}"
+            detail=f"API key verification failed: {str(e)}"
         )
 
 @app.post("/api/auth/logout")
