@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Paper - Academic Review Simulator{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white">
+                <h3 class="mb-0">
+                    <i class="fas fa-upload me-2"></i>Upload Academic Paper
+                </h3>
+            </div>
+            <div class="card-body">
+                <p class="text-muted mb-4">
+                    Upload your academic paper in PDF format to begin the simulated review process. 
+                    Our AI will generate referee reports, author responses, and rebuttals.
+                </p>
+
+                <form method="POST" enctype="multipart/form-data" id="uploadForm">
+                    <div class="mb-4">
+                        <label for="title" class="form-label">
+                            <i class="fas fa-heading me-1"></i>Paper Title
+                        </label>
+                        <input type="text" class="form-control" id="title" name="title" 
+                               placeholder="Enter the title of your paper" required>
+                        <div class="form-text">This will help identify your paper in the system</div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="file" class="form-label">
+                            <i class="fas fa-file-pdf me-1"></i>PDF File
+                        </label>
+                        <input type="file" class="form-control" id="file" name="file" 
+                               accept=".pdf" required>
+                        <div class="form-text">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Maximum file size: 16MB. Only PDF files are accepted.
+                        </div>
+                    </div>
+
+                    <div class="alert alert-info">
+                        <h6 class="alert-heading">
+                            <i class="fas fa-lightbulb me-1"></i>What happens next?
+                        </h6>
+                        <ol class="mb-0">
+                            <li>Three AI referees will review your paper</li>
+                            <li>An AI author will respond to the referee comments</li>
+                            <li>The referees will provide rebuttals to the response</li>
+                            <li>You'll receive a complete review package to download</li>
+                        </ol>
+                    </div>
+
+                    <div class="text-center">
+                        <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">
+                            <i class="fas fa-upload me-2"></i>Start Review Process
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mt-4">
+            <div class="card-body">
+                <h5 class="card-title">
+                    <i class="fas fa-clock me-2"></i>Expected Processing Time
+                </h5>
+                <p class="card-text">
+                    The complete review process typically takes 3-5 minutes, depending on the length 
+                    and complexity of your paper. You'll be able to track progress in real-time.
+                </p>
+                
+                <div class="row text-center">
+                    <div class="col-md-4">
+                        <i class="fas fa-comments fa-2x text-primary mb-2"></i>
+                        <h6>Referee Reports</h6>
+                        <small class="text-muted">1-2 minutes</small>
+                    </div>
+                    <div class="col-md-4">
+                        <i class="fas fa-reply fa-2x text-success mb-2"></i>
+                        <h6>Author Response</h6>
+                        <small class="text-muted">1-2 minutes</small>
+                    </div>
+                    <div class="col-md-4">
+                        <i class="fas fa-exchange-alt fa-2x text-warning mb-2"></i>
+                        <h6>Referee Rebuttals</h6>
+                        <small class="text-muted">1 minute</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.getElementById('uploadForm').addEventListener('submit', function(e) {
+    const submitBtn = document.getElementById('submitBtn');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Uploading...';
+});
+
+// File validation
+document.getElementById('file').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (file) {
+        if (file.type !== 'application/pdf') {
+            alert('Please select a PDF file.');
+            e.target.value = '';
+            return;
+        }
+        
+        if (file.size > 16 * 1024 * 1024) {
+            alert('File size must be less than 16MB.');
+            e.target.value = '';
+            return;
+        }
+    }
+});
+</script>
+{% endblock %}

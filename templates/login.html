@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+
+{% block title %}Login - Academic Review Simulator{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white text-center">
+                <h3 class="mb-0">
+                    <i class="fas fa-user-circle me-2"></i>Account Access
+                </h3>
+            </div>
+            <div class="card-body">
+                <!-- Login/Register Toggle -->
+                <ul class="nav nav-pills nav-justified mb-4" id="authTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="login-tab" data-bs-toggle="pill" 
+                                data-bs-target="#login" type="button" role="tab">
+                            <i class="fas fa-sign-in-alt me-1"></i>Login
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="register-tab" data-bs-toggle="pill" 
+                                data-bs-target="#register" type="button" role="tab">
+                            <i class="fas fa-user-plus me-1"></i>Register
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content" id="authTabContent">
+                    <!-- Login Form -->
+                    <div class="tab-pane fade show active" id="login" role="tabpanel">
+                        <form method="POST" action="{{ url_for('login') }}">
+                            <div class="mb-3">
+                                <label for="loginUsername" class="form-label">
+                                    <i class="fas fa-user me-1"></i>Username
+                                </label>
+                                <input type="text" class="form-control" id="loginUsername" 
+                                       name="username" required>
+                            </div>
+                            
+                            <div class="mb-4">
+                                <label for="loginPassword" class="form-label">
+                                    <i class="fas fa-lock me-1"></i>Password
+                                </label>
+                                <input type="password" class="form-control" id="loginPassword" 
+                                       name="password" required>
+                            </div>
+                            
+                            <button type="submit" class="btn btn-primary w-100">
+                                <i class="fas fa-sign-in-alt me-2"></i>Login
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Register Form -->
+                    <div class="tab-pane fade" id="register" role="tabpanel">
+                        <form method="POST" action="{{ url_for('register') }}">
+                            <div class="mb-3">
+                                <label for="registerUsername" class="form-label">
+                                    <i class="fas fa-user me-1"></i>Username
+                                </label>
+                                <input type="text" class="form-control" id="registerUsername" 
+                                       name="username" required>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="registerEmail" class="form-label">
+                                    <i class="fas fa-envelope me-1"></i>Email
+                                </label>
+                                <input type="email" class="form-control" id="registerEmail" 
+                                       name="email" required>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="registerPassword" class="form-label">
+                                    <i class="fas fa-lock me-1"></i>Password
+                                </label>
+                                <input type="password" class="form-control" id="registerPassword" 
+                                       name="password" required>
+                            </div>
+                            
+                            <div class="mb-4">
+                                <label for="edslApiKey" class="form-label">
+                                    <i class="fas fa-key me-1"></i>EDSL API Key (Optional)
+                                </label>
+                                <input type="text" class="form-control" id="edslApiKey" 
+                                       name="edsl_api_key" placeholder="Your Expected Parrot API key">
+                                <div class="form-text">
+                                    <i class="fas fa-info-circle me-1"></i>
+                                    If you don't have an API key, one will be created automatically when you use the system.
+                                </div>
+                            </div>
+                            
+                            <button type="submit" class="btn btn-success w-100">
+                                <i class="fas fa-user-plus me-2"></i>Create Account
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- EDSL Information Card -->
+        <div class="card mt-4">
+            <div class="card-body">
+                <h5 class="card-title">
+                    <i class="fas fa-info-circle text-primary me-2"></i>About EDSL Authentication
+                </h5>
+                <p class="card-text">
+                    This application uses <strong>Expected Parrot</strong> and <strong>EDSL</strong> to power 
+                    the AI-driven academic review simulation. Your account comes with $25 in free credits.
+                </p>
+                <ul class="list-unstyled">
+                    <li><i class="fas fa-check text-success me-2"></i>Access to multiple AI models</li>
+                    <li><i class="fas fa-check text-success me-2"></i>Secure API key management</li>
+                    <li><i class="fas fa-check text-success me-2"></i>$25 in free credits included</li>
+                    <li><i class="fas fa-check text-success me-2"></i>Professional academic review simulation</li>
+                </ul>
+                <a href="https://www.expectedparrot.com/getting-started" target="_blank" class="btn btn-outline-primary btn-sm">
+                    <i class="fas fa-external-link-alt me-1"></i>Learn More
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// Form validation and UX improvements
+document.addEventListener('DOMContentLoaded', function() {
+    // Password strength indicator for register form
+    const registerPassword = document.getElementById('registerPassword');
+    if (registerPassword) {
+        registerPassword.addEventListener('input', function() {
+            const password = this.value;
+            let strength = 0;
+            
+            if (password.length >= 8) strength++;
+            if (/[a-z]/.test(password)) strength++;
+            if (/[A-Z]/.test(password)) strength++;
+            if (/[0-9]/.test(password)) strength++;
+            if (/[^a-zA-Z0-9]/.test(password)) strength++;
+            
+            // Remove existing strength indicator
+            const existing = this.parentNode.querySelector('.password-strength');
+            if (existing) existing.remove();
+            
+            if (password.length > 0) {
+                const strengthDiv = document.createElement('div');
+                strengthDiv.className = 'password-strength mt-1';
+                
+                let strengthText = '';
+                let strengthClass = '';
+                
+                if (strength < 2) {
+                    strengthText = 'Weak';
+                    strengthClass = 'text-danger';
+                } else if (strength < 4) {
+                    strengthText = 'Medium';
+                    strengthClass = 'text-warning';
+                } else {
+                    strengthText = 'Strong';
+                    strengthClass = 'text-success';
+                }
+                
+                strengthDiv.innerHTML = `<small class="${strengthClass}">Password strength: ${strengthText}</small>`;
+                this.parentNode.appendChild(strengthDiv);
+            }
+        });
+    }
+    
+    // Form submission loading states
+    const forms = document.querySelectorAll('form');
+    forms.forEach(form => {
+        form.addEventListener('submit', function() {
+            const submitBtn = this.querySelector('button[type="submit"]');
+            const originalText = submitBtn.innerHTML;
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Processing...';
+            
+            // Re-enable after 5 seconds to prevent permanent disable on validation errors
+            setTimeout(() => {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalText;
+            }, 5000);
+        });
+    });
+});
+</script>
+{% endblock %}

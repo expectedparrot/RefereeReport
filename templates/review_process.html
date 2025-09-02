@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+
+{% block title %}Review Process - {{ session.title }}{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white">
+                <h3 class="mb-0">
+                    <i class="fas fa-cogs me-2"></i>Review Process: {{ session.title }}
+                </h3>
+            </div>
+            <div class="card-body">
+                <div class="row mb-4">
+                    <div class="col-md-8">
+                        <h5>Paper: {{ session.paper_filename }}</h5>
+                        <p class="text-muted">Uploaded: {{ session.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                    </div>
+                    <div class="col-md-4 text-md-end">
+                        <span class="badge bg-{{ 'success' if session.status == 'completed' else 'warning' if session.status == 'processing' else 'danger' if session.status == 'error' else 'secondary' }} fs-6">
+                            {{ session.status.title() }}
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Progress Steps -->
+                <div class="mb-4">
+                    <h6>Review Progress</h6>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <div class="card border-primary" id="step1">
+                                <div class="card-body text-center">
+                                    <i class="fas fa-comments fa-2x text-primary mb-2"></i>
+                                    <h6>Referee Reports</h6>
+                                    <div class="progress" style="height: 5px;">
+                                        <div class="progress-bar bg-primary" id="progress1" style="width: 0%"></div>
+                                    </div>
+                                    <small class="text-muted" id="status1">Waiting...</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <div class="card border-secondary" id="step2">
+                                <div class="card-body text-center">
+                                    <i class="fas fa-reply fa-2x text-secondary mb-2"></i>
+                                    <h6>Author Response</h6>
+                                    <div class="progress" style="height: 5px;">
+                                        <div class="progress-bar bg-success" id="progress2" style="width: 0%"></div>
+                                    </div>
+                                    <small class="text-muted" id="status2">Waiting...</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <div class="card border-secondary" id="step3">
+                                <div class="card-body text-center">
+                                    <i class="fas fa-exchange-alt fa-2x text-secondary mb-2"></i>
+                                    <h6>Referee Rebuttals</h6>
+                                    <div class="progress" style="height: 5px;">
+                                        <div class="progress-bar bg-warning" id="progress3" style="width: 0%"></div>
+                                    </div>
+                                    <small class="text-muted" id="status3">Waiting...</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Control Buttons -->
+                <div class="text-center mb-4" id="controlButtons">
+                    {% if session.status == 'uploaded' %}
+                        <button class="btn btn-primary btn-lg" onclick="startReview()">
+                            <i class="fas fa-play me-2"></i>Start Review Process
+                        </button>
+                    {% elif session.status == 'processing' %}
+                        <button class="btn btn-secondary btn-lg" disabled>
+                            <i class="fas fa-spinner fa-spin me-2"></i>Processing...
+                        </button>
+                    {% elif session.status == 'completed' %}
+                        <a href="{{ url_for('results', session_id=session.id) }}" class="btn btn-success btn-lg">
+                            <i class="fas fa-eye me-2"></i>View Results
+                        </a>
+                    {% elif session.status == 'error' %}
+                        <div class="alert alert-danger">
+                            <h6 class="alert-heading">
+                                <i class="fas fa-exclamation-triangle me-1"></i>Processing Error
+                            </h6>
+                            <p class="mb-0">{{ session.error_message or 'An unknown error occurred.' }}</p>
+                        </div>
+                        <button class="btn btn-warning" onclick="startReview()">
+                            <i class="fas fa-redo me-2"></i>Retry
+                        </button>
+                    {% endif %}
+                </div>
+
+                <!-- Real-time Updates -->
+                <div id="liveUpdates" class="mt-4" style="display: none;">
+                    <div class="alert alert-info">
+                        <h6 class="alert-heading">
+                            <i class="fas fa-info-circle me-1"></i>Live Processing Updates
+                        </h6>
+                        <div id="updateContent">Starting review process...</div>
+                    </div>
+                </div>
+
+                <!-- Estimated Time -->
+                <div class="card bg-light">
+                    <div class="card-body">
+                        <h6>
+                            <i class="fas fa-clock me-2"></i>Expected Processing Time
+                        </h6>
+                        <p class="mb-0 text-muted">
+                            Total time: 3-5 minutes depending on paper length and complexity
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let statusCheckInterval;
+const sessionId = {{ session.id }};
+
+function startReview() {
+    // Show live updates
+    document.getElementById('liveUpdates').style.display = 'block';
+    document.getElementById('updateContent').innerHTML = 'Starting review process...';
+    
+    // Disable the start button
+    const controlButtons = document.getElementById('controlButtons');
+    controlButtons.innerHTML = `
+        <button class="btn btn-secondary btn-lg" disabled>
+            <i class="fas fa-spinner fa-spin me-2"></i>Processing...
+        </button>
+    `;
+    
+    // Start the review process
+    fetch(`/start_review/${sessionId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                showError(data.error);
+            } else {
+                // Start checking status
+                checkStatus();
+                statusCheckInterval = setInterval(checkStatus, 3000); // Check every 3 seconds
+            }
+        })
+        .catch(error => {
+            showError('Failed to start review process: ' + error.message);
+        });
+}
+
+function checkStatus() {
+    fetch(`/review_status/${sessionId}`)
+        .then(response => response.json())
+        .then(data => {
+            updateProgress(data);
+            
+            if (data.status === 'completed') {
+                clearInterval(statusCheckInterval);
+                showCompleted();
+            } else if (data.status === 'error') {
+                clearInterval(statusCheckInterval);
+                showError(data.error_message || 'An error occurred during processing');
+            }
+        })
+        .catch(error => {
+            console.error('Error checking status:', error);
+        });
+}
+
+function updateProgress(data) {
+    const stage = data.processing_stage;
+    
+    // Update status text
+    document.getElementById('updateContent').innerHTML = `
+        Current stage: ${stage ? stage.replace('_', ' ').toUpperCase() : 'Processing...'}
+    `;
+    
+    // Update progress bars and icons
+    if (stage === 'referee_reports' || stage === 'author_response' || stage === 'referee_rebuttals' || stage === 'completed') {
+        activateStep(1, 'Generating...', stage !== 'referee_reports');
+    }
+    
+    if (stage === 'author_response' || stage === 'referee_rebuttals' || stage === 'completed') {
+        activateStep(2, 'Generating...', stage !== 'author_response');
+    }
+    
+    if (stage === 'referee_rebuttals' || stage === 'completed') {
+        activateStep(3, 'Generating...', stage === 'completed');
+    }
+}
+
+function activateStep(stepNum, statusText, completed = false) {
+    const step = document.getElementById(`step${stepNum}`);
+    const progress = document.getElementById(`progress${stepNum}`);
+    const status = document.getElementById(`status${stepNum}`);
+    const icon = step.querySelector('i');
+    
+    // Update card border
+    step.className = completed ? 'card border-success' : 'card border-primary';
+    
+    // Update icon
+    icon.className = completed ? 'fas fa-check-circle fa-2x text-success mb-2' : 'fas fa-spinner fa-spin fa-2x text-primary mb-2';
+    
+    // Update progress bar
+    progress.style.width = completed ? '100%' : '50%';
+    
+    // Update status text
+    status.textContent = completed ? 'Completed' : statusText;
+    status.className = completed ? 'text-success' : 'text-primary';
+}
+
+function showCompleted() {
+    document.getElementById('updateContent').innerHTML = `
+        <strong class="text-success">
+            <i class="fas fa-check-circle me-1"></i>Review process completed successfully!
+        </strong>
+    `;
+    
+    const controlButtons = document.getElementById('controlButtons');
+    controlButtons.innerHTML = `
+        <a href="/results/${sessionId}" class="btn btn-success btn-lg">
+            <i class="fas fa-eye me-2"></i>View Results
+        </a>
+    `;
+}
+
+function showError(message) {
+    document.getElementById('liveUpdates').innerHTML = `
+        <div class="alert alert-danger">
+            <h6 class="alert-heading">
+                <i class="fas fa-exclamation-triangle me-1"></i>Processing Error
+            </h6>
+            <p class="mb-0">${message}</p>
+        </div>
+    `;
+    
+    const controlButtons = document.getElementById('controlButtons');
+    controlButtons.innerHTML = `
+        <button class="btn btn-warning" onclick="startReview()">
+            <i class="fas fa-redo me-2"></i>Retry
+        </button>
+    `;
+}
+
+// Initialize status if already processing
+{% if session.status == 'processing' %}
+    document.getElementById('liveUpdates').style.display = 'block';
+    checkStatus();
+    statusCheckInterval = setInterval(checkStatus, 3000);
+{% endif %}
+</script>
+{% endblock %}

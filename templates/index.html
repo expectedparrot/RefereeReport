@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+
+{% block title %}Home - Academic Review Simulator{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="text-center mb-5">
+            <h1 class="display-4 mb-3">
+                <i class="fas fa-graduation-cap text-primary me-3"></i>
+                Academic Review Simulator
+            </h1>
+            <p class="lead text-muted">
+                Experience the academic peer review process in minutes, not months
+            </p>
+        </div>
+    </div>
+</div>
+
+{% if not session.user_id %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow-lg">
+            <div class="card-body p-5">
+                <div class="text-center mb-4">
+                    <i class="fas fa-file-alt fa-3x text-primary mb-3"></i>
+                    <h3>Get Started</h3>
+                    <p class="text-muted">Upload your academic paper and receive simulated referee reports, author responses, and rebuttals</p>
+                </div>
+                
+                <div class="row text-center">
+                    <div class="col-md-4 mb-3">
+                        <div class="p-3">
+                            <i class="fas fa-upload fa-2x text-info mb-2"></i>
+                            <h5>1. Upload</h5>
+                            <small class="text-muted">Upload your PDF paper</small>
+                        </div>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <div class="p-3">
+                            <i class="fas fa-comments fa-2x text-warning mb-2"></i>
+                            <h5>2. Review</h5>
+                            <small class="text-muted">AI generates referee reports</small>
+                        </div>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <div class="p-3">
+                            <i class="fas fa-download fa-2x text-success mb-2"></i>
+                            <h5>3. Download</h5>
+                            <small class="text-muted">Get complete review package</small>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="text-center mt-4">
+                    <a href="{{ url_for('login') }}" class="btn btn-primary btn-lg">
+                        <i class="fas fa-sign-in-alt me-2"></i>Login to Get Started
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-5">
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">
+                    <i class="fas fa-brain text-primary me-2"></i>AI-Powered Reviews
+                </h5>
+                <p class="card-text">
+                    Our system uses advanced AI models to simulate realistic academic referee reports, 
+                    providing detailed feedback on methodology, significance, and clarity.
+                </p>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">
+                    <i class="fas fa-clock text-success me-2"></i>Minutes, Not Months
+                </h5>
+                <p class="card-text">
+                    Experience the complete academic review process - including author responses 
+                    and referee rebuttals - in just minutes instead of waiting months.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% else %}
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <h3 class="card-title">Welcome back!</h3>
+                <p class="card-text text-muted">Ready to simulate another academic review process?</p>
+                
+                <div class="d-flex gap-3">
+                    <a href="{{ url_for('upload') }}" class="btn btn-primary">
+                        <i class="fas fa-upload me-2"></i>Upload New Paper
+                    </a>
+                    <a href="{{ url_for('sessions') }}" class="btn btn-outline-secondary">
+                        <i class="fas fa-history me-2"></i>View My Sessions
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-history me-2"></i>Recent Sessions
+                </h5>
+            </div>
+            <div class="card-body">
+                {% if recent_sessions %}
+                    {% for session in recent_sessions %}
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div>
+                            <strong>{{ session.title }}</strong>
+                            <br>
+                            <small class="text-muted">{{ session.created_at.strftime('%Y-%m-%d') }}</small>
+                        </div>
+                        <div>
+                            {% if session.status == 'completed' %}
+                                <span class="badge bg-success">
+                                    <i class="fas fa-check"></i>
+                                </span>
+                            {% elif session.status == 'processing' %}
+                                <span class="badge bg-warning">
+                                    <i class="fas fa-spinner"></i>
+                                </span>
+                            {% elif session.status == 'error' %}
+                                <span class="badge bg-danger">
+                                    <i class="fas fa-exclamation"></i>
+                                </span>
+                            {% else %}
+                                <span class="badge bg-secondary">
+                                    <i class="fas fa-clock"></i>
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-muted text-center">No sessions yet</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

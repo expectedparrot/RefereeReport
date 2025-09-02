@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}Results - {{ session.title }}{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow mb-4">
+            <div class="card-header bg-success text-white">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h3 class="mb-0">
+                        <i class="fas fa-check-circle me-2"></i>Review Results: {{ session.title }}
+                    </h3>
+                    <a href="{{ url_for('download_results', session_id=session.id) }}" class="btn btn-light">
+                        <i class="fas fa-download me-2"></i>Download All
+                    </a>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="row mb-3">
+                    <div class="col-md-8">
+                        <p><strong>Paper:</strong> {{ session.paper_filename }}</p>
+                        <p><strong>Completed:</strong> {{ session.completed_at.strftime('%Y-%m-%d %H:%M') if session.completed_at else 'N/A' }}</p>
+                    </div>
+                    <div class="col-md-4 text-md-end">
+                        <span class="badge bg-success fs-6">
+                            <i class="fas fa-check me-1"></i>Completed
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Referee Reports -->
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white">
+                <h4 class="mb-0">
+                    <i class="fas fa-comments me-2"></i>Referee Reports
+                </h4>
+            </div>
+            <div class="card-body">
+                {% if session.referee_reports %}
+                    <div class="academic-content">
+                        {{ session.referee_reports | replace('\n', '<br>') | safe }}
+                    </div>
+                {% else %}
+                    <p class="text-muted">No referee reports available.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Author Response -->
+        <div class="card mb-4">
+            <div class="card-header bg-success text-white">
+                <h4 class="mb-0">
+                    <i class="fas fa-reply me-2"></i>Author Response
+                </h4>
+            </div>
+            <div class="card-body">
+                {% if session.author_response %}
+                    <div class="academic-content">
+                        {{ session.author_response | replace('\n', '<br>') | safe }}
+                    </div>
+                {% else %}
+                    <p class="text-muted">No author response available.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Referee Rebuttals -->
+        <div class="card mb-4">
+            <div class="card-header bg-warning text-dark">
+                <h4 class="mb-0">
+                    <i class="fas fa-exchange-alt me-2"></i>Referee Rebuttals
+                </h4>
+            </div>
+            <div class="card-body">
+                {% if session.referee_rebuttals %}
+                    <div class="academic-content">
+                        {{ session.referee_rebuttals | replace('\n', '<br>') | safe }}
+                    </div>
+                {% else %}
+                    <p class="text-muted">No referee rebuttals available.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="text-center mb-4">
+            <div class="btn-group" role="group">
+                <a href="{{ url_for('download_results', session_id=session.id) }}" class="btn btn-primary">
+                    <i class="fas fa-download me-2"></i>Download All Results
+                </a>
+                <a href="{{ url_for('upload') }}" class="btn btn-outline-primary">
+                    <i class="fas fa-upload me-2"></i>Upload Another Paper
+                </a>
+                <a href="{{ url_for('sessions') }}" class="btn btn-outline-secondary">
+                    <i class="fas fa-history me-2"></i>View All Sessions
+                </a>
+            </div>
+        </div>
+
+        <!-- Summary Card -->
+        <div class="card bg-light">
+            <div class="card-body">
+                <h5 class="card-title">
+                    <i class="fas fa-chart-line me-2"></i>Review Summary
+                </h5>
+                <div class="row text-center">
+                    <div class="col-md-3">
+                        <h6>Referees</h6>
+                        <span class="badge bg-primary fs-6">3</span>
+                    </div>
+                    <div class="col-md-3">
+                        <h6>Processing Time</h6>
+                        <span class="badge bg-success fs-6">
+                            {% if session.completed_at and session.created_at %}
+                                {{ ((session.completed_at - session.created_at).total_seconds() / 60) | round(1) }} min
+                            {% else %}
+                                N/A
+                            {% endif %}
+                        </span>
+                    </div>
+                    <div class="col-md-3">
+                        <h6>Status</h6>
+                        <span class="badge bg-success fs-6">Complete</span>
+                    </div>
+                    <div class="col-md-3">
+                        <h6>Format</h6>
+                        <span class="badge bg-info fs-6">Academic</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// Add some interactivity for better UX
+document.addEventListener('DOMContentLoaded', function() {
+    // Add smooth scrolling to content sections
+    const academicContent = document.querySelectorAll('.academic-content');
+    
+    academicContent.forEach(content => {
+        // Add a "Read More" functionality for very long content
+        if (content.scrollHeight > 500) {
+            content.style.maxHeight = '400px';
+            content.style.overflow = 'hidden';
+            content.style.position = 'relative';
+            
+            const readMoreBtn = document.createElement('button');
+            readMoreBtn.className = 'btn btn-link mt-2';
+            readMoreBtn.innerHTML = '<i class="fas fa-chevron-down me-1"></i>Read More';
+            
+            readMoreBtn.addEventListener('click', function() {
+                if (content.style.maxHeight === '400px') {
+                    content.style.maxHeight = 'none';
+                    content.style.overflow = 'visible';
+                    this.innerHTML = '<i class="fas fa-chevron-up me-1"></i>Read Less';
+                } else {
+                    content.style.maxHeight = '400px';
+                    content.style.overflow = 'hidden';
+                    this.innerHTML = '<i class="fas fa-chevron-down me-1"></i>Read More';
+                    content.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            });
+            
+            content.parentNode.appendChild(readMoreBtn);
+        }
+    });
+});
+</script>
+{% endblock %}
