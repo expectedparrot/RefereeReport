@@ -121,8 +121,22 @@ async def check_edsl_login(auth_session_id: str):
                 del status['api_key']  # Don't expose API key to frontend
             
             logger.info(f"User authenticated via EDSL web auth, app session: {app_session_id}")
+            
+            # Return response with session cookie for the first completion
+            response = JSONResponse({
+                'status': 'completed',
+                'message': 'Successfully authenticated with Expected Parrot'
+            })
+            response.set_cookie(
+                key="session_id", 
+                value=app_session_id, 
+                httponly=True,
+                secure=False,  # Set to True in production with HTTPS
+                samesite="lax"
+            )
+            return response
         
-        # Always return the simple status format that frontend expects
+        # For subsequent polls or other statuses, return simple format
         return {
             'status': status['status'],
             'message': status.get('message', '')
