@@ -109,7 +109,8 @@ class EDSLWebAuth:
                 return {
                     'status': 'completed',
                     'message': 'Successfully authenticated with Expected Parrot',
-                    'api_key': api_key
+                    'api_key': api_key,
+                    'needs_app_session': True  # Signal that app session should be created
                 }
             else:
                 # Check for timeout (10 minutes like EDSL default)

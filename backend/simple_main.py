@@ -100,8 +100,9 @@ async def check_edsl_login(auth_session_id: str):
     try:
         status = edsl_web_auth.check_auth_status(auth_session_id)
         
-        if status['status'] == 'completed':
-            # Create authenticated app session
+        # Handle completed authentication
+        if status['status'] == 'completed' and status.get('needs_app_session'):
+            # Create authenticated app session once
             app_session_id = str(uuid.uuid4())
             edsl_service = EDSLService(status['api_key'])
             
@@ -112,25 +113,20 @@ async def check_edsl_login(auth_session_id: str):
                 'reviews': {}
             }
             
-            logger.info(f"User authenticated via EDSL web auth, app session: {app_session_id}")
+            # Mark the EDSL session so we don't create app session again
+            edsl_session = edsl_web_auth.get_session(auth_session_id)
+            if edsl_session:
+                edsl_session['app_session_id'] = app_session_id
+                del status['needs_app_session']  # Remove the flag
+                del status['api_key']  # Don't expose API key to frontend
             
-            # Return response with session cookie
-            json_response = JSONResponse({
-                "success": True,
-                "status": "completed",
-                "message": "Successfully authenticated with Expected Parrot",
-                "session_id": app_session_id
-            })
-            json_response.set_cookie(
-                key="session_id", 
-                value=app_session_id, 
-                httponly=True,
-                secure=False,  # Set to True in production with HTTPS
-                samesite="lax"
-            )
-            return json_response
+            logger.info(f"User authenticated via EDSL web auth, app session: {app_session_id}")
         
-        return status
+        # Always return the simple status format that frontend expects
+        return {
+            'status': status['status'],
+            'message': status.get('message', '')
+        }
         
     except Exception as e:
         logger.error(f"Error checking EDSL authentication: {str(e)}")
