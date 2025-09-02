@@ -128,7 +128,7 @@ const Home = () => {
                   onClick={() => navigate('/login')}
                   sx={{ mr: 2 }}
                 >
-                  Get Started
+                  Login with EDSL
                 </Button>
               </Box>
             </CardContent>

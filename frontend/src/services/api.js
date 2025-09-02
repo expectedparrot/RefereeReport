@@ -6,15 +6,12 @@ export const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+  withCredentials: true, // Important for cookie-based auth
 })
 
-// Add request interceptor for auth token
+// Request interceptor (cookies are sent automatically)
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('accessToken')
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`
-    }
     return config
   },
   (error) => {
@@ -29,9 +26,7 @@ api.interceptors.response.use(
   },
   (error) => {
     if (error.response?.status === 401) {
-      // Token expired or invalid
-      localStorage.removeItem('accessToken')
-      delete api.defaults.headers.common['Authorization']
+      // Session expired or invalid
       window.location.href = '/login'
     }
     return Promise.reject(error)
@@ -78,5 +73,6 @@ export const reviewAPI = {
   // Get user sessions
   getUserSessions: () => {
     return api.get('/reviews')
-  },
+  }
+}
 }

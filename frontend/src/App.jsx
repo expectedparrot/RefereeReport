@@ -9,7 +9,7 @@ import Upload from './pages/Upload'
 import ReviewProcess from './pages/ReviewProcess'
 import Results from './pages/Results'
 import Sessions from './pages/Sessions'
-import EDSLAuth from './pages/EDSLAuth'
+// EDSLAuth removed - handled in login
 
 function App() {
   return (
@@ -26,14 +26,7 @@ function App() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/edsl-auth"
-            element={
-              <ProtectedRoute>
-                <EDSLAuth />
-              </ProtectedRoute>
-            }
-          />
+          {/* EDSL auth now handled in login */}
           <Route
             path="/review/:sessionId"
             element={

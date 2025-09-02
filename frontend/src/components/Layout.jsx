@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext'
 
 const Layout = ({ children }) => {
   const navigate = useNavigate()
-  const { user, isAuthenticated, logout } = useAuth()
+  const { isAuthenticated, logout } = useAuth()
   const [anchorEl, setAnchorEl] = React.useState(null)
 
   const handleMenu = (event) => {
@@ -69,9 +69,7 @@ const Layout = ({ children }) => {
                   open={Boolean(anchorEl)}
                   onClose={handleClose}
                 >
-                  <MenuItem onClick={() => { navigate('/edsl-auth'); handleClose(); }}>
-                    EDSL Settings
-                  </MenuItem>
+                  {/* EDSL settings removed - handled in login */}
                   <MenuItem onClick={handleLogout}>
                     <ExitToApp sx={{ mr: 1 }} />
                     Logout
