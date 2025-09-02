@@ -4,22 +4,16 @@ import {
   Card,
   CardContent,
   Typography,
-  TextField,
   Button,
   Box,
   Alert,
   CircularProgress,
   Link,
-  Divider,
   Stepper,
   Step,
-  StepLabel,
-  List,
-  ListItem,
-  ListItemIcon,
-  ListItemText
+  StepLabel
 } from '@mui/material'
-import { Key, School, Launch, CheckCircle, ArrowForward } from '@mui/icons-material'
+import { Key, School, Launch, CheckCircle } from '@mui/icons-material'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../services/api'
@@ -32,10 +26,9 @@ const Login = () => {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loginUrl, setLoginUrl] = useState('')
-  const [loginSessionId, setLoginSessionId] = useState('')
-  const [instructions, setInstructions] = useState([])
-  const [currentStep, setCurrentStep] = useState(0) // 0: start, 1: instructions, 2: api key entry
-  const [apiKey, setApiKey] = useState('')
+  const [authSessionId, setAuthSessionId] = useState('')
+  const [currentStep, setCurrentStep] = useState(0) // 0: start, 1: waiting for auth
+  const [pollingInterval, setPollingInterval] = useState(null)
 
   // Redirect if already authenticated
   useEffect(() => {
@@ -44,75 +37,111 @@ const Login = () => {
     }
   }, [isAuthenticated, navigate])
 
-  const startEDSLProcess = async () => {
+  // Cleanup polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollingInterval) {
+        clearInterval(pollingInterval)
+      }
+    }
+  }, [pollingInterval])
+
+  const startEDSLAuth = async () => {
     setLoading(true)
     setError('')
     setSuccess('')
 
     try {
-      const response = await api.get('/auth/create-edsl-session')
+      const response = await api.get('/auth/start-edsl-login')
       
       setLoginUrl(response.data.login_url)
-      setLoginSessionId(response.data.session_id)
-      setInstructions(response.data.instructions)
+      setAuthSessionId(response.data.session_id)
       setCurrentStep(1)
       
-    } catch (err) {
-      console.error('Failed to create EDSL session:', err)
-      setError(err.response?.data?.detail || 'Failed to create EDSL session')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const proceedToApiKey = () => {
-    setCurrentStep(2)
-  }
-
-  const submitApiKey = async () => {
-    if (!apiKey.trim()) {
-      setError('Please enter your Expected Parrot API key')
-      return
-    }
-
-    setLoading(true)
-    setError('')
-
-    try {
-      const formData = new FormData()
-      formData.append('session_id', loginSessionId)
-      formData.append('api_key', apiKey)
-
-      const response = await api.post('/auth/verify-edsl-key', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        withCredentials: true
-      })
-
-      if (response.data.success) {
-        setSuccess('Successfully authenticated with Expected Parrot!')
-        setTimeout(() => {
-          navigate('/')
-        }, 1500)
-      }
+      // Open Expected Parrot login in new tab
+      window.open(response.data.login_url, '_blank')
+      
+      // Start polling for authentication completion
+      startPolling(response.data.session_id)
       
     } catch (err) {
-      console.error('API key verification failed:', err)
-      setError(err.response?.data?.detail || 'API key verification failed')
-    } finally {
+      console.error('Failed to start EDSL authentication:', err)
+      setError(err.response?.data?.detail || 'Failed to start EDSL authentication')
       setLoading(false)
+    }
+  }
+
+  const startPolling = (sessionId) => {
+    const interval = setInterval(async () => {
+      try {
+        const response = await api.get(`/auth/check-edsl-login/${sessionId}`)
+        
+        if (response.data.status === 'completed') {
+          clearInterval(interval)
+          setPollingInterval(null)
+          setSuccess('Successfully authenticated with Expected Parrot!')
+          setLoading(false)
+          
+          setTimeout(() => {
+            navigate('/')
+          }, 1500)
+        } else if (response.data.status === 'timeout') {
+          clearInterval(interval)
+          setPollingInterval(null)
+          setError('Authentication timed out. Please try again.')
+          setLoading(false)
+          setCurrentStep(0)
+        } else if (response.data.status === 'error') {
+          clearInterval(interval)
+          setPollingInterval(null)
+          setError(response.data.message || 'Authentication error occurred')
+          setLoading(false)
+          setCurrentStep(0)
+        }
+        // Continue polling if status is 'waiting'
+        
+      } catch (err) {
+        console.error('Polling error:', err)
+        clearInterval(interval)
+        setPollingInterval(null)
+        setError('Error checking authentication status')
+        setLoading(false)
+        setCurrentStep(0)
+      }
+    }, 3000) // Poll every 3 seconds
+
+    setPollingInterval(interval)
+  }
+
+  const cancelAuth = () => {
+    if (pollingInterval) {
+      clearInterval(pollingInterval)
+      setPollingInterval(null)
+    }
+    setLoading(false)
+    setCurrentStep(0)
+    setAuthSessionId('')
+    setLoginUrl('')
+  }
+
+  const retryAuth = () => {
+    if (authSessionId && loginUrl) {
+      window.open(loginUrl, '_blank')
+      startPolling(authSessionId)
+    } else {
+      startEDSLAuth()
     }
   }
 
   const getStepperContent = () => {
     const steps = [
       'Start Authentication',
-      'Get Expected Parrot API Key',
-      'Enter API Key',
-      'Complete Login'
+      'Complete Login on Expected Parrot',
+      'Authentication Complete'
     ]
     
     let activeStep = currentStep
-    if (success) activeStep = 3
+    if (success) activeStep = 2
     
     return (
       <Box mb={4}>
@@ -144,7 +173,7 @@ const Login = () => {
           <CardContent sx={{ p: 4 }}>
             <Typography variant="h5" component="h2" gutterBottom textAlign="center">
               <Key sx={{ mr: 1, verticalAlign: 'middle' }} />
-              Expected Parrot Authentication
+              EDSL Authentication
             </Typography>
 
             {currentStep > 0 && getStepperContent()}
@@ -161,141 +190,78 @@ const Login = () => {
               </Alert>
             )}
 
-            {/* Step 0: Start Process */}
+            {/* Step 0: Start Authentication */}
             {currentStep === 0 && (
               <Box>
                 <Typography variant="body1" paragraph>
-                  This application uses EDSL (Expected Parrot Data Science Library) to simulate academic peer reviews with AI agents.
+                  This application uses EDSL's native authentication system to connect with Expected Parrot. 
+                  You'll be redirected to Expected Parrot to complete the login process.
                 </Typography>
                 
                 <Button
                   fullWidth
                   variant="contained"
                   size="large"
-                  onClick={startEDSLProcess}
+                  onClick={startEDSLAuth}
                   disabled={loading}
                   startIcon={loading ? <CircularProgress size={20} /> : <Key />}
                   sx={{ py: 1.5, mb: 3 }}
                 >
-                  {loading ? 'Setting up...' : 'Start EDSL Authentication'}
+                  {loading ? 'Starting authentication...' : 'Authenticate with Expected Parrot'}
                 </Button>
+
+                <Alert severity="info">
+                  <Typography variant="subtitle2" gutterBottom>
+                    About Expected Parrot
+                  </Typography>
+                  <Typography variant="body2" sx={{ mb: 2 }}>
+                    Expected Parrot provides $25 in free credits when you create an account. 
+                    This gives you access to multiple AI models for academic research simulations.
+                  </Typography>
+                </Alert>
               </Box>
             )}
 
-            {/* Step 1: Instructions */}
+            {/* Step 1: Waiting for Authentication */}
             {currentStep === 1 && (
-              <Box>
+              <Box textAlign="center">
+                <CircularProgress sx={{ mb: 3 }} />
+                
                 <Typography variant="h6" gutterBottom>
-                  Get Your Expected Parrot API Key
+                  Waiting for Authentication
                 </Typography>
                 
-                <List sx={{ mb: 3 }}>
-                  {instructions.map((instruction, index) => (
-                    <ListItem key={index}>
-                      <ListItemIcon>
-                        <ArrowForward color="primary" />
-                      </ListItemIcon>
-                      <ListItemText primary={instruction} />
-                    </ListItem>
-                  ))}
-                </List>
-
+                <Typography variant="body1" paragraph>
+                  A new tab should have opened with Expected Parrot's login page. 
+                  Please complete the login process there.
+                </Typography>
+                
                 <Box mb={3}>
                   <Button
-                    fullWidth
-                    variant="contained"
-                    size="large"
-                    href={loginUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    variant="outlined"
+                    onClick={retryAuth}
                     startIcon={<Launch />}
-                    sx={{ mb: 2 }}
+                    sx={{ mr: 2 }}
                   >
-                    Open Expected Parrot
+                    Open Login Page Again
                   </Button>
                   
                   <Button
-                    fullWidth
                     variant="outlined"
-                    onClick={proceedToApiKey}
+                    onClick={cancelAuth}
+                    color="secondary"
                   >
-                    I have my API key
+                    Cancel
                   </Button>
                 </Box>
+
+                <Alert severity="info">
+                  <Typography variant="body2">
+                    This page will automatically update once you complete the login on Expected Parrot.
+                  </Typography>
+                </Alert>
               </Box>
             )}
-
-            {/* Step 2: API Key Entry */}
-            {currentStep === 2 && (
-              <Box>
-                <Typography variant="h6" gutterBottom>
-                  Enter Your Expected Parrot API Key
-                </Typography>
-                
-                <TextField
-                  fullWidth
-                  label="Expected Parrot API Key"
-                  variant="outlined"
-                  type="password"
-                  margin="normal"
-                  required
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  disabled={loading}
-                  placeholder="Enter your API key here"
-                  helperText="Paste the API key you copied from Expected Parrot"
-                  sx={{ mb: 3 }}
-                />
-
-                <Button
-                  fullWidth
-                  variant="contained"
-                  size="large"
-                  onClick={submitApiKey}
-                  disabled={loading || !apiKey.trim()}
-                  startIcon={loading ? <CircularProgress size={20} /> : <CheckCircle />}
-                  sx={{ py: 1.5, mb: 2 }}
-                >
-                  {loading ? 'Verifying...' : 'Verify API Key'}
-                </Button>
-
-                <Button
-                  fullWidth
-                  variant="outlined"
-                  onClick={() => setCurrentStep(1)}
-                  disabled={loading}
-                >
-                  Back to Instructions
-                </Button>
-              </Box>
-            )}
-
-            <Divider sx={{ my: 3 }} />
-
-            {/* Information about Expected Parrot */}
-            <Alert severity="info">
-              <Typography variant="subtitle2" gutterBottom>
-                About Expected Parrot
-              </Typography>
-              <Typography variant="body2" sx={{ mb: 2 }}>
-                Expected Parrot provides $25 in free credits when you create an account. Your API key gives you access to:
-              </Typography>
-              
-              <Box component="ul" sx={{ pl: 2, m: 0 }}>
-                <Typography component="li" variant="body2" color="text.secondary">
-                  Multiple AI models (OpenAI, Anthropic, Google)
-                </Typography>
-                <Typography component="li" variant="body2" color="text.secondary">
-                  EDSL framework for AI-powered research
-                </Typography>
-                <Typography component="li" variant="body2" color="text.secondary">
-                  Academic-quality AI agent simulations
-                </Typography>
-                <Typography component="li" variant="body2" color="text.secondary">
-                  Secure, professional API management
-                </Typography>
-              </Box>
-            </Alert>
           </CardContent>
         </Card>
 
@@ -305,24 +271,22 @@ const Login = () => {
               How It Works
             </Typography>
             <Typography variant="body2" color="text.secondary" paragraph>
-              This application uses EDSL to create AI agents that simulate the complete academic peer review process.
+              This application uses EDSL's native login system, which means your authentication 
+              is handled exactly the same way as the EDSL Python library.
             </Typography>
             
             <Box component="ol" sx={{ pl: 2, m: 0 }}>
               <Typography component="li" variant="body2" paragraph>
-                Authenticate with your Expected Parrot API key
+                Click "Authenticate with Expected Parrot" to generate a secure login session
               </Typography>
               <Typography component="li" variant="body2" paragraph>
-                Upload your academic paper (PDF format)
+                Complete login on Expected Parrot (new tab opens automatically)
               </Typography>
               <Typography component="li" variant="body2" paragraph>
-                AI referees generate detailed review reports
+                Return here - you'll be automatically authenticated
               </Typography>
               <Typography component="li" variant="body2" paragraph>
-                AI author creates professional responses
-              </Typography>
-              <Typography component="li" variant="body2" paragraph>
-                Download complete review package as ZIP file
+                Upload academic papers and generate AI-powered peer reviews
               </Typography>
             </Box>
 
@@ -333,7 +297,7 @@ const Login = () => {
                 variant="body2"
                 rel="noopener noreferrer"
               >
-                Learn more about EDSL →
+                Learn more about EDSL & Expected Parrot →
               </Link>
             </Box>
           </CardContent>

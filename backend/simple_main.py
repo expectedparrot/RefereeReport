@@ -14,7 +14,7 @@ from datetime import datetime
 
 # Local imports
 from edsl_service import EDSLService
-from simple_edsl_login import simple_edsl_login
+from edsl_web_auth import edsl_web_auth
 
 # Configure logging
 logging.basicConfig(level=logging.DEBUG)
@@ -72,56 +72,52 @@ def get_authenticated_session(session_id: str = None):
 async def root():
     return {"message": "Academic Review Simulator API", "version": "2.0.0"}
 
-@app.get("/api/auth/create-edsl-session")
-async def create_edsl_session():
-    """Create EDSL login session with instructions"""
+@app.get("/api/auth/start-edsl-login")
+async def start_edsl_login():
+    """Start EDSL authentication session (mirrors native login() function)"""
     
     try:
-        login_info = simple_edsl_login.create_login_session()
+        auth_info = edsl_web_auth.create_auth_session()
         
         return {
-            "session_id": login_info['session_id'],
-            "login_url": login_info['login_url'],
-            "instructions": login_info['instructions'],
-            "message": "Follow the instructions to get your Expected Parrot API key"
+            "session_id": auth_info['session_id'],
+            "login_url": auth_info['login_url'],
+            "edsl_auth_token": auth_info['edsl_auth_token'],
+            "message": auth_info['message']
         }
         
     except Exception as e:
-        logger.error(f"Failed to create EDSL session: {str(e)}")
+        logger.error(f"Failed to start EDSL authentication: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to create EDSL session: {str(e)}"
+            detail=f"Failed to start EDSL authentication: {str(e)}"
         )
 
-@app.post("/api/auth/verify-edsl-key")
-async def verify_edsl_key(
-    session_id: str = Form(...),
-    api_key: str = Form(...),
-    response: Response = None
-):
-    """Verify EDSL API key and create authenticated session"""
+@app.get("/api/auth/check-edsl-login/{auth_session_id}")
+async def check_edsl_login(auth_session_id: str):
+    """Check EDSL authentication status (polls Expected Parrot)"""
     
     try:
-        # Verify the API key
-        result = simple_edsl_login.verify_api_key(session_id, api_key)
+        status = edsl_web_auth.check_auth_status(auth_session_id)
         
-        if result['success']:
+        if status['status'] == 'completed':
             # Create authenticated app session
             app_session_id = str(uuid.uuid4())
-            edsl_service = EDSLService(api_key)
+            edsl_service = EDSLService(status['api_key'])
             
             sessions[app_session_id] = {
                 'authenticated': True,
-                'api_key': api_key,
+                'api_key': status['api_key'],
                 'edsl_service': edsl_service,
                 'reviews': {}
             }
             
-            logger.info(f"User authenticated with EDSL API key, session: {app_session_id}")
+            logger.info(f"User authenticated via EDSL web auth, app session: {app_session_id}")
             
             # Return response with session cookie
             json_response = JSONResponse({
                 "success": True,
+                "status": "completed",
                 "message": "Successfully authenticated with Expected Parrot",
                 "session_id": app_session_id
             })
@@ -133,19 +129,14 @@ async def verify_edsl_key(
                 samesite="lax"
             )
             return json_response
-        else:
-            raise HTTPException(
-                status_code=400,
-                detail=result['error']
-            )
         
-    except HTTPException:
-        raise
+        return status
+        
     except Exception as e:
-        logger.error(f"EDSL API key verification failed: {str(e)}")
+        logger.error(f"Error checking EDSL authentication: {str(e)}")
         raise HTTPException(
-            status_code=400,
-            detail=f"API key verification failed: {str(e)}"
+            status_code=500,
+            detail=f"Error checking authentication status: {str(e)}"
         )
 
 @app.post("/api/auth/logout")
