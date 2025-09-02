@@ -31,29 +31,7 @@ export const AuthProvider = ({ children }) => {
     checkAuth()
   }, [])
 
-  const loginWithEDSL = async (apiKey) => {
-    try {
-      const formData = new FormData()
-      formData.append('api_key', apiKey)
-      
-      const response = await api.post('/auth/login', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-        withCredentials: true
-      })
-      
-      setIsAuthenticated(true)
-      
-      return { success: true, message: response.data.message }
-    } catch (error) {
-      console.error('EDSL login failed:', error)
-      return {
-        success: false,
-        error: error.response?.data?.detail || 'EDSL authentication failed'
-      }
-    }
-  }
+  // EDSL login is now handled in the Login component with URL flow
 
   // Registration removed - EDSL handles user accounts
 
@@ -72,7 +50,6 @@ export const AuthProvider = ({ children }) => {
   const value = {
     loading,
     isAuthenticated,
-    loginWithEDSL,
     logout
   }
 
