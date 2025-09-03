@@ -65,16 +65,14 @@ def proxy_api(path):
         )
         
         # Create Flask response
+        excluded_headers = ['content-encoding', 'content-length', 'transfer-encoding', 'connection']
+        headers = {k: v for k, v in response.headers.items() if k.lower() not in excluded_headers}
+        
         flask_response = Response(
             response.content,
             status=response.status_code,
-            headers=dict(response.headers)
+            headers=headers
         )
-        
-        # Forward Set-Cookie headers
-        for header_name, header_value in response.headers.items():
-            if header_name.lower() == 'set-cookie':
-                flask_response.headers.add(header_name, header_value)
         
         return flask_response
         
