@@ -49,8 +49,8 @@ export const reviewAPI = {
   },
 
   // Start review process
-  startReview: (sessionId) => {
-    return api.post(`/reviews/${sessionId}/start`)
+  startReview: (sessionId, config = {}) => {
+    return api.post(`/reviews/${sessionId}/start`, config)
   },
 
   // Get review status

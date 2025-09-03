@@ -15,7 +15,8 @@ import {
   Alert,
   CircularProgress,
   Chip,
-  Paper
+  Paper,
+  Collapse
 } from '@mui/material'
 import { 
   PlayArrow, 
@@ -25,9 +26,13 @@ import {
   Visibility,
   CheckCircle,
   Error as ErrorIcon,
-  Schedule
+  Schedule,
+  Settings,
+  ExpandMore,
+  ExpandLess
 } from '@mui/icons-material'
 import { reviewAPI } from '../services/api'
+import ReviewConfiguration from '../components/ReviewConfiguration'
 
 const ReviewProcess = () => {
   const { sessionId } = useParams()
@@ -38,6 +43,8 @@ const ReviewProcess = () => {
   const [startingReview, setStartingReview] = useState(false)
   const [error, setError] = useState('')
   const [statusInterval, setStatusInterval] = useState(null)
+  const [showConfiguration, setShowConfiguration] = useState(false)
+  const [reviewConfig, setReviewConfig] = useState(null)
 
   const steps = [
     {
@@ -118,15 +125,22 @@ const ReviewProcess = () => {
     setError('')
 
     try {
-      await reviewAPI.startReview(sessionId)
+      // Use review configuration if available
+      const config = reviewConfig || {}
+      await reviewAPI.startReview(sessionId, config)
       setSession(prevSession => ({ ...prevSession, status: 'processing', processing_stage: 'referee_reports' }))
       startStatusPolling()
+      setShowConfiguration(false) // Hide configuration after starting
     } catch (error) {
       console.error('Failed to start review:', error)
       setError(error.response?.data?.detail || 'Failed to start review process')
     } finally {
       setStartingReview(false)
     }
+  }
+
+  const handleConfigurationChange = (config) => {
+    setReviewConfig(config)
   }
 
   const getActiveStep = () => {
@@ -250,6 +264,31 @@ const ReviewProcess = () => {
                   </CardContent>
                 </Card>
 
+                {/* Configuration Section */}
+                {session.status === 'uploaded' && (
+                  <Card variant="outlined" sx={{ mb: 4 }}>
+                    <CardContent>
+                      <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
+                        <Typography variant="h6">
+                          <Settings sx={{ mr: 1, verticalAlign: 'middle' }} />
+                          Review Configuration
+                        </Typography>
+                        <Button
+                          startIcon={showConfiguration ? <ExpandLess /> : <ExpandMore />}
+                          onClick={() => setShowConfiguration(!showConfiguration)}
+                          variant="outlined"
+                          size="small"
+                        >
+                          {showConfiguration ? 'Hide' : 'Show'} Configuration
+                        </Button>
+                      </Box>
+                      <Collapse in={showConfiguration}>
+                        <ReviewConfiguration onConfigChange={handleConfigurationChange} />
+                      </Collapse>
+                    </CardContent>
+                  </Card>
+                )}
+
                 {/* Action Buttons */}
                 <Box textAlign="center">
                   {session.status === 'uploaded' && (
@@ -278,16 +317,29 @@ const ReviewProcess = () => {
                   )}
 
                   {session.status === 'completed' && (
-                    <Button
-                      variant="contained"
-                      color="success"
-                      size="large"
-                      startIcon={<Visibility />}
-                      onClick={() => navigate(`/results/${sessionId}`)}
-                      sx={{ px: 4, py: 1.5 }}
-                    >
-                      View Results
-                    </Button>
+                    <Box>
+                      <Button
+                        variant="contained"
+                        color="success"
+                        size="large"
+                        startIcon={<Visibility />}
+                        onClick={() => navigate(`/results/${sessionId}`)}
+                        sx={{ px: 4, py: 1.5, mr: 2 }}
+                      >
+                        View Results
+                      </Button>
+                      <Button
+                        variant="outlined"
+                        color="primary"
+                        size="large"
+                        onClick={() => {
+                          window.open(`/api/reviews/${sessionId}/download-word`, '_blank')
+                        }}
+                        sx={{ px: 4, py: 1.5 }}
+                      >
+                        Download Word Report
+                      </Button>
+                    </Box>
                   )}
 
                   {session.status === 'error' && (

@@ -11,10 +11,12 @@ from typing import Optional
 import tempfile
 import zipfile
 from datetime import datetime
+import json
 
 # Local imports
 from edsl_service import EDSLService
 from edsl_web_auth import edsl_web_auth
+from edsl import Agent, AgentList, Model
 
 # Configure logging
 logging.basicConfig(level=logging.DEBUG)
@@ -239,8 +241,64 @@ async def get_user_reviews(session_id: Optional[str] = Cookie(None)):
     reviews = session.get('reviews', {})
     return list(reviews.values())
 
+@app.get("/api/models")
+async def get_available_models():
+    """Get list of available models for review configuration"""
+    models = [
+        {"id": "claude-3-5-sonnet-20241022", "name": "Claude 3.5 Sonnet", "service": "anthropic", "supports_pdf": True},
+        {"id": "claude-3-5-haiku-20241022", "name": "Claude 3.5 Haiku", "service": "anthropic", "supports_pdf": True},
+        {"id": "gemini-1.5-pro-002", "name": "Gemini 1.5 Pro", "service": "google", "supports_pdf": True},
+        {"id": "gemini-1.5-flash-002", "name": "Gemini 1.5 Flash", "service": "google", "supports_pdf": True},
+        {"id": "gpt-4o", "name": "GPT-4o", "service": "openai", "supports_pdf": True},
+        {"id": "gpt-4o-mini", "name": "GPT-4o Mini", "service": "openai", "supports_pdf": True}
+    ]
+    return {"models": models}
+
+@app.get("/api/referee-personas")
+async def get_referee_personas():
+    """Get list of available referee personas"""
+    personas = [
+        {
+            "id": "econometrics_ed",
+            "name": "Econometrics Ed",
+            "description": "Focused on econometrics and statistical issues",
+            "persona": "You are a PhD economist and assistant professor at a top US Econ Department. You are particularly focused on econometrics and statistical issues in the work you review and do."
+        },
+        {
+            "id": "policy_pam", 
+            "name": "Policy Pam",
+            "description": "Focused on big-picture implications and policy",
+            "persona": "You are a PhD economist and assistant professor at a top US Econ Department. When reviewing, you are primarily focused on big-picture / what's at stake. You always want to know what are the practical and policy implications of the work."
+        },
+        {
+            "id": "literary_lenore",
+            "name": "Literary Lenore", 
+            "description": "Focused on writing clarity and style",
+            "persona": "You are a PhD economist and assistant professor at a top US Econ Department. When reviewing, while you are an expert economist, you are primarily focused on the clarity and quality of the writing. You are nitpicky about style and grammar errors. You appreciate a well-crafted argument and note areas of the text that lack panache."
+        },
+        {
+            "id": "theory_theo",
+            "name": "Theory Theo",
+            "description": "Focused on theoretical contributions and rigor", 
+            "persona": "You are a PhD economist and assistant professor at a top US Econ Department. You are primarily focused on theoretical contributions, mathematical rigor, and the formal modeling aspects of economic research."
+        },
+        {
+            "id": "empirical_emma",
+            "name": "Empirical Emma",
+            "description": "Focused on empirical methods and data quality",
+            "persona": "You are a PhD economist and assistant professor at a top US Econ Department. You specialize in empirical research methods, data quality assessment, and the practical implementation of econometric techniques."
+        }
+    ]
+    return {"personas": personas}
+
 @app.post("/api/reviews/{review_id}/start")
-async def start_review(review_id: str, session_id: Optional[str] = Cookie(None)):
+async def start_review(
+    review_id: str, 
+    session_id: Optional[str] = Cookie(None),
+    models: str = Form(None),
+    referees: str = Form(None), 
+    max_pages: int = Form(10)
+):
     """Start the review process for a session"""
     
     session = get_authenticated_session(session_id)
@@ -263,45 +321,69 @@ async def start_review(review_id: str, session_id: Optional[str] = Cookie(None))
         if not edsl_service:
             raise Exception("EDSL service not available")
         
-        # Start the review process using EDSL (simplified simulation)
-        logger.info(f"Starting review process for {review_id}")
+        # Parse custom configuration
+        custom_models = None
+        custom_referees = None
         
-        # Simulate processing (in real app, this would be a background task)
-        # For now, just mark as completed with sample content
+        # Parse models if provided
+        if models:
+            try:
+                model_list = json.loads(models)
+                custom_models = [Model(model_id, service_name=service) for model_id, service in model_list]
+                logger.info(f"Using custom models: {[m.model for m in custom_models]}")
+            except Exception as e:
+                logger.warning(f"Could not parse custom models: {e}, using defaults")
+        
+        # Parse referees if provided
+        if referees:
+            try:
+                referee_data = json.loads(referees)
+                referee_agents = []
+                for referee in referee_data:
+                    agent = Agent(
+                        name=referee['name'],
+                        traits={'persona': referee['persona']}
+                    )
+                    referee_agents.append(agent)
+                custom_referees = AgentList(referee_agents)
+                logger.info(f"Using custom referees: {[r['name'] for r in referee_data]}")
+            except Exception as e:
+                logger.warning(f"Could not parse custom referees: {e}, using defaults")
+        
+        # Start the review process using EDSL
+        logger.info(f"Starting complete review process for {review_id}")
+        logger.info(f"Configuration: max_pages={max_pages}, custom_models={custom_models is not None}, custom_referees={custom_referees is not None}")
+        
+        # Update status to processing
+        review['processing_stage'] = "running_edsl_survey"
+        
+        # Run the complete EDSL review process (this is the expensive part)
+        logger.info("Running EDSL survey - this may take several minutes...")
+        complete_results = edsl_service.run_complete_review_process(
+            review['paper_path'], 
+            models=custom_models, 
+            referees=custom_referees,
+            max_pages=max_pages
+        )
+        
+        # Store all results
+        review['referee_reports'] = complete_results['referee_reports']
+        review['author_response'] = complete_results['author_response'] 
+        review['referee_rebuttals'] = complete_results['referee_rebuttals']
+        
+        # Generate Word document
+        try:
+            word_doc_path = edsl_service.generate_word_document(complete_results, review['title'])
+            review['word_document_path'] = word_doc_path
+            logger.info(f"Word document generated at: {word_doc_path}")
+        except Exception as e:
+            logger.warning(f"Could not generate Word document: {e}")
+            review['word_document_path'] = None
+        
+        # Mark as completed
         review['status'] = "completed"
         review['processing_stage'] = "completed"
         review['completed_at'] = datetime.now().isoformat()
-        
-        # Add sample review content (in real app, this comes from EDSL)
-        review['referee_reports'] = """REFEREE REPORT 1 - Dr. Sarah Mitchell (Stanford)
-        
-This paper presents an interesting approach to the problem. The methodology is sound, though some concerns remain about the sample size...
-
-REFEREE REPORT 2 - Prof. James Thompson (MIT)
-
-The theoretical framework is well-developed. However, I suggest the authors consider additional robustness checks...
-
-REFEREE REPORT 3 - Dr. Elena Rodriguez (UC Berkeley)
-
-This is a solid contribution to the literature. The results are compelling, but the discussion could be expanded..."""
-
-        review['author_response'] = """AUTHOR RESPONSE
-
-We thank the referees for their thoughtful comments and suggestions. We address each point below:
-
-Response to Referee 1: We have increased the sample size as suggested and re-run all analyses...
-
-Response to Referee 2: We have added the requested robustness checks in Section 4.3...
-
-Response to Referee 3: We have expanded the discussion section to better contextualize our findings..."""
-
-        review['referee_rebuttals'] = """REFEREE REBUTTALS
-
-Referee 1: The authors have adequately addressed my concerns. The increased sample size strengthens the results.
-
-Referee 2: The additional robustness checks are helpful. I recommend acceptance.
-
-Referee 3: The expanded discussion is much improved. This paper makes a valuable contribution."""
         
         return {"message": "Review process completed", "status": "completed"}
         
@@ -384,6 +466,10 @@ Completed: {review.get('completed_at', 'N/A')}
 This package contains the complete simulated academic review process for your paper."""
                 
                 zip_file.writestr("review_summary.txt", summary)
+                
+                # Add Word document if available
+                if review.get('word_document_path') and Path(review['word_document_path']).exists():
+                    zip_file.write(review['word_document_path'], f"{review['title']}_review_report.docx")
         
         # Return the ZIP file
         from fastapi.responses import FileResponse
@@ -396,6 +482,31 @@ This package contains the complete simulated academic review process for your pa
     except Exception as e:
         logger.error(f"Download failed: {str(e)}")
         raise HTTPException(status_code=500, detail="Failed to create download package")
+
+@app.get("/api/reviews/{review_id}/download-word")
+async def download_word_document(review_id: str, session_id: Optional[str] = Cookie(None)):
+    """Download Word document report"""
+    
+    session = get_authenticated_session(session_id)
+    reviews = session.get('reviews', {})
+    review = reviews.get(review_id)
+    
+    if not review:
+        raise HTTPException(status_code=404, detail="Review session not found")
+    
+    if review['status'] != "completed":
+        raise HTTPException(status_code=400, detail="Review must be completed to download Word document")
+    
+    word_doc_path = review.get('word_document_path')
+    if not word_doc_path or not Path(word_doc_path).exists():
+        raise HTTPException(status_code=404, detail="Word document not available")
+    
+    from fastapi.responses import FileResponse
+    return FileResponse(
+        word_doc_path,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename=f"{review['title']}_review_report.docx"
+    )
 
 if __name__ == "__main__":
     logger.info("🚀 Starting Academic Review Simulator FastAPI Backend...")
