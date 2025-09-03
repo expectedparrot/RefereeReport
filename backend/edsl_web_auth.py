@@ -7,7 +7,7 @@ import time
 import secrets
 import requests
 import uuid
-from typing import Dict, Optional
+from typing import Dict, Optional, Any
 from edsl.coop.coop import Coop
 import os
 
@@ -59,7 +59,7 @@ class EDSLWebAuth:
             logger.error(f"Failed to create EDSL auth session: {e}")
             raise Exception(f"Failed to create auth session: {e}")
     
-    def check_auth_status(self, session_id: str) -> Dict[str, any]:
+    def check_auth_status(self, session_id: str) -> Dict[str, Any]:
         """
         Check authentication status by polling Expected Parrot
         Uses EDSL's internal _get_api_key mechanism

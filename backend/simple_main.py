@@ -55,7 +55,7 @@ def get_session_id(session_id: Optional[str] = Cookie(None)):
         }
     return session_id
 
-def get_authenticated_session(session_id: str = None):
+def get_authenticated_session(session_id: Optional[str] = None):
     """Get authenticated session or raise error"""
     if not session_id:
         raise HTTPException(status_code=401, detail="No session found")
