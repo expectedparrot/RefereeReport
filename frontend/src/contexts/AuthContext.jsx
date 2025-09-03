@@ -15,7 +15,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
 
-  // Check if user is logged in on app start
+  // Check if user is logged in on app start and when URL changes
   useEffect(() => {
     const checkAuth = async () => {
       try {
@@ -29,6 +29,16 @@ export const AuthProvider = ({ children }) => {
     }
 
     checkAuth()
+    
+    // Also check auth when page becomes visible (in case auth completed in another tab)
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        checkAuth()
+      }
+    }
+    
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
   }, [])
 
   // EDSL login is now handled in the Login component with URL flow

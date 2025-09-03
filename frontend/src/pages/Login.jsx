@@ -82,8 +82,10 @@ const Login = () => {
           setSuccess('Successfully authenticated with Expected Parrot!')
           setLoading(false)
           
-          // Force auth context to recheck authentication status
-          window.location.reload()
+          // Wait a moment then navigate to reload auth context
+          setTimeout(() => {
+            window.location.href = '/'
+          }, 1000)
         } else if (response.data.status === 'timeout') {
           clearInterval(interval)
           setPollingInterval(null)
